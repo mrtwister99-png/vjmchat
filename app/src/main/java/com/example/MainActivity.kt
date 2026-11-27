@@ -148,12 +148,12 @@ fun TeamAppContent(viewModel: MainViewModel, activity: MainActivity) {
     val currentRoute = backStackEntry?.destination?.route
 
     fun navigateHome() {
-        navController.navigate("home") {
-            popUpTo("home") {
-                saveState = true
+        // Vždy se vrať na home: nejdřív zkus vyskočit v zásobníku, jinak ho vytvoř znovu
+        if (!navController.popBackStack("home", false)) {
+            navController.navigate("home") {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
             }
-            launchSingleTop = true
-            restoreState = true
         }
     }
 

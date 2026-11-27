@@ -12,8 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -43,11 +48,14 @@ fun PersistentBottomStrip(
     val otherUsers = remember(users, currentUser.id) {
         users.filter { it.id != currentUser.id && (it.id == "kamaradka" || it.id == "tata") }
     }
-    val unreadActivities = remember(activities, currentUser.id, currentUser.lastActivityReadTimestamp) {
+    val latest = remember(activities, currentUser.id, currentUser.nickname) {
         activities
-            .filter { it.timestamp > currentUser.lastActivityReadTimestamp && it.authorId != currentUser.id }
-            .sortedByDescending { it.timestamp }
-            .take(10)
+            .filter { act ->
+                val isSecret = act.category == "SECRET_CHAT" || act.category == "SECRET" || act.authorName.equals("secret", true)
+                val isMichal = currentUser.id == "tata" || currentUser.nickname.contains("Michal", true)
+                act.authorId != currentUser.id && act.authorName != currentUser.nickname && !(isSecret && isMichal)
+            }
+            .maxByOrNull { it.timestamp }
     }
 
     Card(
@@ -118,32 +126,48 @@ fun PersistentBottomStrip(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Nástěnka ve zkratce: vyskakuje jen nejnovější akce od kolegů
+                Box(
+                    modifier = Modifier.weight(1f).height(32.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    if (unreadActivities.isEmpty()) {
-                        Text("Bez nových aktivit", color = Color(0xFFE2E8F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    } else {
-                        unreadActivities.forEach { activity ->
-                            val activityColor = activityCircleColor(activity)
-                            Box(
+                    AnimatedContent(
+                        targetState = latest,
+                        transitionSpec = {
+                            (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
+                        },
+                        label = "latestActivity"
+                    ) { activity ->
+                        if (activity == null) {
+                            Text("Zatím žádné akce od kolegů", color = Color(0xFFE2E8F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            val unread = activity.timestamp > currentUser.lastActivityReadTimestamp
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(activityColor)
-                                    .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                                    .clickable { onOpenActivity(activity) },
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onOpenActivity(activity) }
+                                    .padding(vertical = 2.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(activityCircleColor(activity))
+                                        .border(if (unread) 2.dp else 1.dp, Color.White.copy(alpha = if (unread) 1f else 0.6f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(activityMarker(activity), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = activityMarker(activity),
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = "${activity.authorName}: ${activity.title}",
+                                    color = Color.White.copy(alpha = if (unread) 1f else 0.7f),
+                                    fontSize = 12.sp,
+                                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }

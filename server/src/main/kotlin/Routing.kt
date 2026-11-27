@@ -15,7 +15,9 @@ import java.io.File
 import java.util.Collections
 
 @Serializable
-data class VjmActivity(val id: Long = 0, val user: String, val text: String, val timestamp: Long = System.currentTimeMillis())
+data class VjmActivity(val id: Long = 0, val user: String, val text: String, val timestamp: Long = System.currentTimeMillis(), val likedByIds: String = "")
+@Serializable
+data class VjmActivityLike(val id: Long, val likedByIds: String)
 @Serializable
 data class VjmMessage(
     val id: Long = 0,
@@ -40,11 +42,11 @@ data class VjmTask(val id: Long = 0, val type: String = "TASK", val title: Strin
 @Serializable
 data class VjmIdea(val id: Long = 0, val title: String, val description: String = "", val stage: String = "LIST", val authorId: String = "", val authorName: String = "", val priority: String = "NONE", val starsJson: String = "[]", val crownsJson: String = "[]", val potentialsJson: String = "{}", val createdAt: Long = System.currentTimeMillis())
 @Serializable
-data class VjmCalendar(val id: Long = 0, val title: String, val description: String = "", val startDateTimestamp: Long, val endDateTimestamp: Long, val authorId: String = "", val authorName: String = "", val priority: String = "NONE", val createdAt: Long = System.currentTimeMillis())
+data class VjmCalendar(val id: Long = 0, val title: String, val description: String = "", val colorCategoryHex: String = "#00c43b", val startDateTimestamp: Long, val endDateTimestamp: Long, val authorId: String = "", val authorName: String = "", val priority: String = "NONE", val createdAt: Long = System.currentTimeMillis())
 @Serializable
 data class VjmUser(val id: String, val pin: String, val nickname: String = "", val defaultName: String = "", val isOnline: Boolean = false)
 @Serializable
-data class VjmSecretMessage(val id: Long = 0, val senderId: String, val senderName: String, val text: String, val timestamp: Long = System.currentTimeMillis())
+data class VjmSecretMessage(val id: Long = 0, val senderId: String, val senderName: String, val text: String, val timestamp: Long = System.currentTimeMillis(), val priority: String = "NONE")
 @Serializable
 data class VjmCalendarComment(val id: Long = 0, val eventId: Long, val authorId: String, val authorName: String, val text: String, val timestamp: Long = System.currentTimeMillis())
 @Serializable
@@ -74,9 +76,11 @@ private val json = Json {
     encodeDefaults = true
 }
 
-private val stateDir = File("server-data").apply { mkdirs() }
+// Na Railway nastav DATA_DIR=/data a připoj k němu Volume - jinak se data po restartu ztratí
+private val dataRoot: File? = System.getenv("DATA_DIR")?.takeIf { it.isNotBlank() }?.let { File(it) }
+private val stateDir = (if (dataRoot != null) dataRoot else File("server-data")).apply { mkdirs() }
 private val stateFile = File(stateDir, "state.json")
-private val uploadDir = File("uploads").apply { mkdirs() }
+private val uploadDir = (if (dataRoot != null) File(dataRoot, "uploads") else File("uploads")).apply { mkdirs() }
 private val initialState = loadServerState()
 
 private val activities = Collections.synchronizedList(initialState.activities.toMutableList())
@@ -153,6 +157,18 @@ fun Application.configureRouting() {
             if (activities.size > 20) activities.removeAt(0)
             persistServerState()
             call.respond(act)
+        }
+
+        post("/api/activities/like") {
+            val req = call.receive<VjmActivityLike>()
+            val idx = activities.indexOfFirst { it.id == req.id }
+            if (idx == -1) { call.respond(mapOf("ok" to false)); return@post }
+            activities[idx] = activities[idx].copy(likedByIds = req.likedByIds)
+            persistServerState()
+            call.respond(mapOf("ok" to true))
+        }
+        get("/api/activities/likes") {
+            call.respond(synchronized(activities) { activities.map { VjmActivityLike(it.id, it.likedByIds) } })
         }
 
         get("/api/messages") { call.respond(messages.takeLast(2000)) }

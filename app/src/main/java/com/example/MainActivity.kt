@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -213,6 +214,13 @@ fun TeamAppContent(viewModel: MainViewModel, activity: MainActivity) {
     val showBottomStrip = isLoggedIn && activeUser != null
     val bottomStripHeight = if (showBottomStrip) 70.dp else 0.dp
 
+    // Uložená role se načítá asynchronně - po studeném startu přeskoč výběr role rovnou na home
+    LaunchedEffect(isLoggedIn, activeUser) {
+        if (isLoggedIn && activeUser != null && navController.currentDestination?.route == "login") {
+            navController.navigate("home") { popUpTo("login") { inclusive = true } }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0B0F19))) {
         NavHost(
             navController = navController,
@@ -274,7 +282,11 @@ fun TeamAppContent(viewModel: MainViewModel, activity: MainActivity) {
                     chatMessages = chatMessages,
                     activeUser = activeUser,
                     users = users,
-                    onBack = { navigateHome() }
+                    onBack = {
+                        if (!navController.popBackStack()) {
+                            navigateHome()
+                        }
+                    }
                 )
             }
 

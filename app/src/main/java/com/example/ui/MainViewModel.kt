@@ -146,7 +146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             // notifikace live když nejsem autor
                             val me = _activeUserId.value
                             if (dto.sender != users.value.find { it.id == me }?.nickname) {
-                                triggerNotificationForOthers(dto.sender, "Nová zpráva v chatu", dto.sender, dto.text, "CHAT", "#22C55E", false, "NONE")
+                                triggerNotificationForOthers(dto.sender, "Nová zpráva v chatu", dto.sender, dto.text, "CHAT", "#22C55E", false, "NONE", dto.timestamp)
                             }
                         }
                     }
@@ -163,6 +163,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     remoteMessages.forEach {
                         if (repository.insertRemoteChatMessage(it.sender, it.text, it.imageUri, it.attachmentDataUri, it.attachmentName, it.attachmentMimeType, it.reactionEmoji, it.timestamp)) {
                             hasWidgetChanges = true
+                            val me = _activeUserId.value
+                            val myNick = users.value.find { u -> u.id == me }?.nickname
+                            if (it.sender != myNick) {
+                                triggerNotificationForOthers(it.sender, "Nová zpráva v chatu", it.sender, it.text, "CHAT", "#22C55E", false, "NONE", it.timestamp)
+                            }
                         }
                     }
 
@@ -226,7 +231,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             remoteSecret.forEach {
                                 val inserted = repository.insertRemoteSecretMessage(it)
                                 if (inserted && it.senderId != me.id) {
-                                    triggerNotificationForOthers(it.senderId, "🔒 Secret chat", it.senderName, it.text, "SECRET", "#22C55E", false, "MEDIUM")
+                                    triggerNotificationForOthers(it.senderId, "🔒 Secret chat", it.senderName, it.text, "SECRET", "#22C55E", false, "MEDIUM", it.timestamp)
                                 }
                             }
                         }
@@ -501,13 +506,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-      fun addTaskOrNote(type: String, title: String, content: String, colorHex: String, isBold: Boolean, isUnderline: Boolean, textColorHex: String, fontSize: Int, reminderTimestamp: Long?, priority: String) {
+      fun addTaskOrNote(type: String, title: String, content: String, colorHex: String, isBold: Boolean, isUnderline: Boolean, textColorHex: String, fontSize: Int, reminderTimestamp: Long?, priority: String, isCompleted: Boolean = false) {
         val currentUser = activeUser.value ?: return
         viewModelScope.launch {
-            val item = TaskNoteEntity(type = type, title = title, content = content, colorHex = colorHex, isBold = isBold, isUnderline = isUnderline, textColorHex = textColorHex, fontSizeSp = fontSize, reminderTimestamp = reminderTimestamp, authorId = currentUser.id, authorName = currentUser.nickname, priority = priority)
+            val item = TaskNoteEntity(type = type, title = title, content = content, colorHex = colorHex, isBold = isBold, isUnderline = isUnderline, textColorHex = textColorHex, fontSizeSp = fontSize, isCompleted = if (type == "TASK") isCompleted else false, reminderTimestamp = reminderTimestamp, authorId = currentUser.id, authorName = currentUser.nickname, priority = priority)
             repository.addTaskOrNote(item)
             try { com.example.widget.VJMWidgetProvider.updateAllWidgets(getApplication()) } catch (_: Exception) {}
-            try { val inserted = repository.getLastTaskNote(); if (inserted != null) apiService.sendTask(VjmTaskDto(id = inserted.id, type = type, title = title, content = content, colorHex = colorHex, authorId = currentUser.id, authorName = currentUser.nickname, priority = priority, isCompleted = false, createdAt = inserted.createdAt)) } catch (_: Exception) {}
+            try { val inserted = repository.getLastTaskNote(); if (inserted != null) apiService.sendTask(VjmTaskDto(id = inserted.id, type = type, title = title, content = content, colorHex = colorHex, authorId = currentUser.id, authorName = currentUser.nickname, priority = priority, isCompleted = inserted.isCompleted, createdAt = inserted.createdAt)) } catch (_: Exception) {}
             triggerNotificationForOthers(currentUser.id, if (type == "TASK") "Nový úkol" else "Nová poznámka", currentUser.nickname, title, type, "#3B82F6", priority = priority)
         }
     }
@@ -1128,7 +1133,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun triggerNotificationForOthers(senderId: String, title: String, sender: String, message: String, category: String, colorHex: String = "#3B82F6", isWarning: Boolean = false, priority: String = "NONE") {
+    private fun triggerNotificationForOthers(
+        senderId: String,
+        title: String,
+        sender: String,
+        message: String,
+        category: String,
+        colorHex: String = "#3B82F6",
+        isWarning: Boolean = false,
+        priority: String = "NONE",
+        eventTimestamp: Long = System.currentTimeMillis()
+    ) {
         // autor nikdy nedostane notifikaci ani zvuk
         if (_activeUserId.value == senderId) return
         val active = activeUser.value
@@ -1137,6 +1152,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val normalizedCategory = when (category.uppercase()) {
             "NOTE" -> "TASK"
             else -> category.uppercase()
+        }
+
+        val now = System.currentTimeMillis()
+        val staleCutoffMs = when (normalizedCategory) {
+            "CHAT", "SECRET", "SECRET_CHAT" -> 2 * 60 * 1000L
+            else -> 10 * 60 * 1000L
+        }
+        if (eventTimestamp > 0L && now - eventTimestamp > staleCutoffMs) {
+            return
         }
 
         val targetRoute = when (normalizedCategory) {
@@ -1153,7 +1177,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _notification.value = ActiveNotification(title = title, senderId = senderId, senderName = sender, message = message, category = category, colorHex = colorHex, isWarningAlert = isWarning, priority = priority)
         }
 
-        val now = System.currentTimeMillis()
         val soundCooldownMs = when (normalizedCategory) {
             "CHAT", "SECRET", "SECRET_CHAT" -> 1200L
             else -> 45_000L

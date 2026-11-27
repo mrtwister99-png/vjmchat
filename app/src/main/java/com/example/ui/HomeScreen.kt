@@ -27,19 +27,19 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CurrencyExchange
+
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Lock
+
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+
+
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -54,9 +54,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +76,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ActivityEntity
 import com.example.data.ChatMessageEntity
 import com.example.data.UserEntity
-import kotlinx.coroutines.launch
+import com.example.data.SoundManager
+import androidx.core.graphics.toColorInt
+import kotlin.time.Duration.Companion.milliseconds
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,7 +102,7 @@ fun HomeScreen(
     onOpenProfileSettings: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+
     var showHelpGuide by remember { mutableStateOf(false) }
 
    
@@ -111,7 +114,7 @@ fun HomeScreen(
     androidx.compose.runtime.LaunchedEffect(currentOnlineIds) {
         val newlyOnline = currentOnlineIds - prevOnlineIds
         if (newlyOnline.isNotEmpty() && prevOnlineIds.isNotEmpty()) {
-            com.example.data.SoundManager.play(context, com.example.R.raw.plusonline)
+            SoundManager.play(context, R.raw.plusonline)
         }
         prevOnlineIds = currentOnlineIds
     }
@@ -130,7 +133,7 @@ fun HomeScreen(
                     0
                 } else {
                     try {
-                        val obj = JSONObject(msg.reactionEmoji!!)
+                        val obj = JSONObject(msg.reactionEmoji)
                         obj.keys().asSequence().count { it.startsWith("__praise_") }
                     } catch (_: Exception) {
                         0
@@ -146,7 +149,17 @@ fun HomeScreen(
             val isMichal = activeUser?.nickname?.contains("Michal", true) == true
             !isMichal
         } else true
-    }.sortedByDescending { it.timestamp }.take(20)
+    }.sortedByDescending { it.timestamp }
+
+    var newestAnimatedId by remember { mutableLongStateOf(0L) }
+    var lastSeenTopId by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(displayActivities.firstOrNull()?.id, displayActivities.size) {
+        val topId = displayActivities.firstOrNull()?.id ?: 0L
+        if (topId != 0L && topId != lastSeenTopId) {
+            newestAnimatedId = topId
+            lastSeenTopId = topId
+        }
+    }
 
     var activityNudge by remember { mutableStateOf(false) }
     val activityShift by animateFloatAsState(
@@ -157,7 +170,7 @@ fun HomeScreen(
     LaunchedEffect(displayActivities.firstOrNull()?.id, displayActivities.size) {
         if (displayActivities.isNotEmpty()) {
             activityNudge = true
-            delay(90)
+            delay(90.milliseconds)
             activityNudge = false
         }
     }
@@ -171,28 +184,21 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Image(painter = painterResource(id = R.drawable.vjmchat1), contentDescription = "VJM chat", modifier = Modifier.height(36.dp))
                             Spacer(modifier = Modifier.width(10.dp))
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF1E293B)).border(2.dp, try { Color(android.graphics.Color.parseColor(activeUser.borderHexColor)) } catch (e: Exception) { Color.Blue }, CircleShape)) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF1E293B)).border(2.dp, try { Color(activeUser.borderHexColor.toColorInt()) } catch (_: Exception) { Color.Blue }, CircleShape)) {
                                 Text(activeUser.avatarEmoji, fontSize = 18.sp)
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             val displayName = activeUser.nickname.takeIf { it.lowercase() != "secret" } ?: users.find { it.id == activeUser.id }?.defaultName ?: "Tom"
                             Text(text = displayName, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF1E293B))
-                                    .border(1.dp, Color(0xFF334155), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Image(
                                     painter = painterResource(id = R.drawable.gj),
                                     contentDescription = "Pochvaly",
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("x$praiseCount", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("x$praiseCount", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             Box(
@@ -273,12 +279,29 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(displayActivities, key = { it.id }) { act ->
-                                var visible by remember(act.id) { mutableStateOf(false) }
-                                LaunchedEffect(act.id) { visible = true }
-                                AnimatedVisibility(
-                                    visible = visible,
-                                    enter = slideInHorizontally(initialOffsetX = { -it / 2 }) + fadeIn()
-                                ) {
+                                if (act.id == newestAnimatedId) {
+                                    var visible by remember(act.id) { mutableStateOf(false) }
+                                    LaunchedEffect(act.id) { visible = true }
+                                    AnimatedVisibility(
+                                        visible = visible,
+                                        enter = slideInHorizontally(initialOffsetX = { -it / 2 }) + fadeIn()
+                                    ) {
+                                        ActivityItemRow(
+                                            activity = act,
+                                            activeUser = activeUser,
+                                            users = users,
+                                            onClickItem = {
+                                                when (act.category) {
+                                                    "TASK", "NOTE" -> onNavigateToTasks()
+                                                    "IDEA" -> onNavigateToIdeas()
+                                                    "CHAT" -> onNavigateToChat()
+                                                    "CALENDAR" -> onNavigateToCalendar()
+                                                }
+                                            },
+                                            onLongPress = {}
+                                        )
+                                    }
+                                } else {
                                     ActivityItemRow(
                                         activity = act,
                                         activeUser = activeUser,
@@ -322,7 +345,7 @@ fun HomeScreen(
                         LaunchedEffect(unreadTaskCount) {
                             if (unreadTaskCount > lastTaskCount && unreadTaskCount > 0) {
                                 taskAnim = true
-                                kotlinx.coroutines.delay(250)
+                                delay(250.milliseconds)
                                 taskAnim = false
                             }
                             lastTaskCount = unreadTaskCount
@@ -341,7 +364,7 @@ fun HomeScreen(
                         LaunchedEffect(unreadIdeaCount) {
                             if (unreadIdeaCount > lastIdeaCount && unreadIdeaCount > 0) {
                                 ideaAnim = true
-                                kotlinx.coroutines.delay(250)
+                                delay(250.milliseconds)
                                 ideaAnim = false
                             }
                             lastIdeaCount = unreadIdeaCount
@@ -362,7 +385,7 @@ fun HomeScreen(
                         LaunchedEffect(unreadCount) {
                             if (unreadCount > lastChatCount) {
                                 shouldAnimate = true
-                                kotlinx.coroutines.delay(250)
+                                delay(250.milliseconds)
                                 shouldAnimate = false
                             }
                             lastChatCount = unreadCount
@@ -386,7 +409,7 @@ fun HomeScreen(
                         LaunchedEffect(unreadCalendarCount) {
                             if (unreadCalendarCount > lastCalCount && unreadCalendarCount > 0) {
                                 calAnim = true
-                                kotlinx.coroutines.delay(250)
+                                delay(250.milliseconds)
                                 calAnim = false
                             }
                             lastCalCount = unreadCalendarCount

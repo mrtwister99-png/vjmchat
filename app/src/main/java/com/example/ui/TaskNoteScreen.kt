@@ -245,7 +245,7 @@ fun TaskNoteScreen(
             initialTitle = widgetTitle,
             initialType = widgetType,
             onDismiss = { showAddDialog = false; viewModel.clearPendingWidgetTask() },
-            onSave = { type, title, content, categoryColorHex, reminderTs, priority ->
+            onSave = { type, title, content, categoryColorHex, reminderTs, priority, isCompleted ->
                 viewModel.addTaskOrNote(
                     type = type,
                     title = title,
@@ -256,7 +256,8 @@ fun TaskNoteScreen(
                     textColorHex = "#FFFFFF",
                     fontSize = 16,
                     reminderTimestamp = reminderTs,
-                    priority = priority
+                    priority = priority,
+                    isCompleted = isCompleted
                 )
                 showAddDialog = false
             }
@@ -268,7 +269,7 @@ fun TaskNoteScreen(
         TaskNoteEditorDialog(
             existingItem = itemToEdit,
             onDismiss = { itemToEdit = null },
-            onSave = { type, title, content, categoryColorHex, reminderTs, priority ->
+            onSave = { type, title, content, categoryColorHex, reminderTs, priority, isCompleted ->
                 itemToEdit?.let { orig ->
                     viewModel.updateTaskOrNote(
                         orig.copy(
@@ -281,7 +282,8 @@ fun TaskNoteScreen(
                             textColorHex = "#FFFFFF",
                             fontSizeSp = 16,
                             reminderTimestamp = reminderTs,
-                            priority = priority
+                            priority = priority,
+                            isCompleted = if (type == "TASK") isCompleted else false
                         )
                     )
                 }
@@ -429,7 +431,7 @@ fun TaskNoteEditorDialog(
     initialTitle: String = "",
     initialType: String = "TASK",
     onDismiss: () -> Unit,
-    onSave: (type: String, title: String, content: String, categoryColorHex: String, reminderTs: Long?, priority: String) -> Unit
+    onSave: (type: String, title: String, content: String, categoryColorHex: String, reminderTs: Long?, priority: String, isCompleted: Boolean) -> Unit
 ) {
     var selectedType by remember(existingItem, initialType) { mutableStateOf(existingItem?.type ?: initialType) }
     var title by remember(existingItem, initialTitle) { mutableStateOf(existingItem?.title ?: initialTitle.ifBlank { "" }) }
@@ -437,6 +439,7 @@ fun TaskNoteEditorDialog(
     var selectedCategoryColor by remember { mutableStateOf(existingItem?.colorHex ?: "#FF9500") }
     var reminderTimestamp by remember { mutableStateOf<Long?>(existingItem?.reminderTimestamp) }
     var selectedPriority by remember { mutableStateOf(existingItem?.priority ?: "NONE") }
+    var completedChecked by remember { mutableStateOf(existingItem?.isCompleted ?: false) }
 
     val context = LocalContext.current
 
@@ -564,6 +567,17 @@ fun TaskNoteEditorDialog(
 
                 if (selectedType == "TASK") {
                     Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = completedChecked,
+                            onCheckedChange = { completedChecked = it },
+                            colors = CheckboxDefaults.colors(checkedColor = Color(0xFF22C55E), uncheckedColor = Color.White)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Označit jako splněné", color = Color(0xFFE2E8F0), fontSize = 12.sp)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         onClick = {
                             val cal = Calendar.getInstance()
@@ -613,7 +627,7 @@ fun TaskNoteEditorDialog(
         confirmButton = {
             val canSave = title.isNotBlank()
             Button(
-                onClick = { if (canSave) onSave(selectedType, title, content, selectedCategoryColor, reminderTimestamp, selectedPriority) },
+                onClick = { if (canSave) onSave(selectedType, title, content, selectedCategoryColor, reminderTimestamp, selectedPriority, if (selectedType == "TASK") completedChecked else false) },
                 enabled = canSave,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6), disabledContainerColor = Color(0xFF334155))
             ) {

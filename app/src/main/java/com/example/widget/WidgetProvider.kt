@@ -22,6 +22,7 @@ class VJMWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_OPEN_CHAT = "com.example.widget.OPEN_CHAT"
         const val ACTION_OPEN_HOME = "com.example.widget.OPEN_HOME"
+        const val EXTRA_WIDGET_ID = "extra_widget_id"
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -51,14 +52,14 @@ class VJMWidgetProvider : AppWidgetProvider() {
             when (intent.action) {
                 ACTION_OPEN_CHAT -> {
                     val launch = Intent(context, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                         putExtra("widget_open_chat", true)
                     }
                     context.startActivity(launch)
                 }
                 ACTION_OPEN_HOME -> {
                     val launch = Intent(context, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                         putExtra("widget_open_home", true)
                     }
                     context.startActivity(launch)
@@ -149,12 +150,12 @@ class VJMWidgetProvider : AppWidgetProvider() {
                 } catch (_: Exception) {}
 
                 try {
-                    val openChat = Intent(context, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        putExtra("widget_open_chat", true)
-                        data = Uri.parse("vjm://chat/$appWidgetId/${System.currentTimeMillis()}")
+                    val openChat = Intent(context, VJMWidgetProvider::class.java).apply {
+                        action = ACTION_OPEN_CHAT
+                        putExtra(EXTRA_WIDGET_ID, appWidgetId)
+                        data = Uri.parse("vjm://widget/chat/$appWidgetId/${System.currentTimeMillis()}")
                     }
-                    val piChat = PendingIntent.getActivity(
+                    val piChat = PendingIntent.getBroadcast(
                         context, appWidgetId * 10 + 1, openChat,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
@@ -164,12 +165,12 @@ class VJMWidgetProvider : AppWidgetProvider() {
                 } catch (_: Exception) {}
 
                 try {
-                    val openHome = Intent(context, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        putExtra("widget_open_home", true)
-                        data = Uri.parse("vjm://home/$appWidgetId/${System.currentTimeMillis()}")
+                    val openHome = Intent(context, VJMWidgetProvider::class.java).apply {
+                        action = ACTION_OPEN_HOME
+                        putExtra(EXTRA_WIDGET_ID, appWidgetId)
+                        data = Uri.parse("vjm://widget/home/$appWidgetId/${System.currentTimeMillis()}")
                     }
-                    val piHome = PendingIntent.getActivity(
+                    val piHome = PendingIntent.getBroadcast(
                         context, appWidgetId * 10 + 2, openHome,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
@@ -180,12 +181,12 @@ class VJMWidgetProvider : AppWidgetProvider() {
                 } catch (_: Exception) {}
 
                 try {
-                    val openChatHeader = Intent(context, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        putExtra("widget_open_chat", true)
-                        data = Uri.parse("vjm://chat_header/$appWidgetId/${System.currentTimeMillis()}")
+                    val openChatHeader = Intent(context, VJMWidgetProvider::class.java).apply {
+                        action = ACTION_OPEN_CHAT
+                        putExtra(EXTRA_WIDGET_ID, appWidgetId)
+                        data = Uri.parse("vjm://widget/chat_header/$appWidgetId/${System.currentTimeMillis()}")
                     }
-                    val piChatHeader = PendingIntent.getActivity(
+                    val piChatHeader = PendingIntent.getBroadcast(
                         context, appWidgetId * 10 + 3, openChatHeader,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )

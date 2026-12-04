@@ -176,6 +176,17 @@ fun ChatScreen(
             didInitialScroll = true
         } else {
             listState.animateScrollToItem(lastIndex, Int.MAX_VALUE / 2)
+            // nová bublina nabíhá animací z nulové výšky - po ní doskoč na úplný konec
+            delay(350)
+            listState.animateScrollToItem(lastIndex, Int.MAX_VALUE / 2)
+        }
+    }
+    // Po vysunutí klávesnice se seznam zmenší - zůstaň na konci
+    val keyboardOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    LaunchedEffect(keyboardOpen) {
+        if (keyboardOpen && didInitialScroll && visibleMessages.isNotEmpty()) {
+            delay(300)
+            listState.scrollToItem(visibleMessages.size - 1, Int.MAX_VALUE / 2)
         }
     }
     LaunchedEffect(showReactionFor) {
@@ -1229,17 +1240,15 @@ fun NeedRequestDialog(
 
                 if (attachmentMode == null) {
                     Text("Co chceš přidat?", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ActionButton("🖼 Fotka", Color(0xFF1D4ED8), onClick = { attachmentMode = "IMAGE" })
-                        ActionButton("📎 Soubor", Color(0xFF334155), onClick = { attachmentMode = "FILE" })
-                    }
+                    ActionButton("🖼 Fotka", Color(0xFF1D4ED8), onClick = { attachmentMode = "IMAGE" })
                     if (category == "Potřebuji") {
                         ActionButton("🌐 Kontrola webu", Color(0xFF0E7490), onClick = onWebCheck)
                     }
+                    ActionButton("📎 Soubor", Color(0xFF334155), onClick = { attachmentMode = "FILE" })
                     TextButton(onClick = onDismiss) { Text("Zrušit", color = Color(0xFF94A3B8)) }
                 } else {
                     if (attachmentMode == "IMAGE") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ActionButton("📷 Vyfotit", Color(0xFF2563EB), onClick = {
                                 val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                                 if (granted) camera.launch(null) else camPermission.launch(Manifest.permission.CAMERA)

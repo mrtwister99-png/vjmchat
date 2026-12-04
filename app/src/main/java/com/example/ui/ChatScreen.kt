@@ -156,21 +156,17 @@ fun ChatScreen(
         didInitialScroll = false
     }
 
-    LaunchedEffect(visibleMessages.size, didInitialScroll) {
-        if (!didInitialScroll && visibleMessages.isNotEmpty()) {
-            listState.scrollToItem(visibleMessages.size - 1)
+    // Po otevření i při každé nové zprávě (moje i od kolegů) skoč až úplně dolů
+    LaunchedEffect(chatMessages.lastOrNull()?.id) {
+        if (chatMessages.isEmpty() || searchJumpToMessageId != null) return@LaunchedEffect
+        val lastIndex = visibleMessages.size - 1
+        if (!didInitialScroll) {
+            listState.scrollToItem(lastIndex, Int.MAX_VALUE / 2)
             delay(50)
-            listState.animateScrollToItem(visibleMessages.size - 1)
+            listState.scrollToItem(lastIndex, Int.MAX_VALUE / 2)
             didInitialScroll = true
-        }
-    }
-
-    LaunchedEffect(chatMessages.lastOrNull()?.id, didInitialScroll, activeUser?.id, activeUser?.nickname) {
-        val last = chatMessages.lastOrNull() ?: return@LaunchedEffect
-        if (!didInitialScroll || visibleMessages.isEmpty()) return@LaunchedEffect
-        val isMine = last.senderId == activeUser?.id || last.senderName == activeUser?.nickname
-        if (isMine) {
-            listState.animateScrollToItem(visibleMessages.size - 1)
+        } else {
+            listState.animateScrollToItem(lastIndex, Int.MAX_VALUE / 2)
         }
     }
     LaunchedEffect(showReactionFor) {
@@ -179,9 +175,9 @@ fun ChatScreen(
             if (idx != -1) listState.animateScrollToItem(idx)
         }
     }
-    LaunchedEffect(listState, visibleMessages, displayedCount, totalCount) {
+    LaunchedEffect(listState, visibleMessages, displayedCount, totalCount, didInitialScroll) {
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { (idx, offset) ->
-            if (idx == 0 && displayedCount < totalCount && !loadingOlder) {
+            if (didInitialScroll && idx == 0 && displayedCount < totalCount && !loadingOlder) {
                 restoreAnchorMessageId = visibleMessages.firstOrNull()?.id
                 restoreAnchorOffset = offset
                 loadingOlder = true

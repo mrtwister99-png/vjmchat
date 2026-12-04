@@ -154,6 +154,25 @@ class TeamRepository(private val dao: TeamDao) {
         dao.updateActivity(activity.copy(likedByIds = newStr))
     }
 
+    // ID aktivit se na každém telefonu liší, proto se lajky párují podle obsahu
+    fun likeKey(activity: ActivityEntity): String {
+        val title = activity.title.replaceFirst("Nový nápad: ", "Nápad: ")
+        val withDescription = activity.category == "CHAT" || title.startsWith("Nový komentář")
+        return if (withDescription) "${activity.category}|$title|${activity.description}" else "${activity.category}|$title"
+    }
+
+    suspend fun applyRemoteLikes(likes: Map<String, String>): Boolean {
+        var changed = false
+        dao.getAllActivitiesList().forEach { activity ->
+            val remote = likes[likeKey(activity)] ?: return@forEach
+            if (activity.likedByIds != remote) {
+                dao.updateActivity(activity.copy(likedByIds = remote))
+                changed = true
+            }
+        }
+        return changed
+    }
+
     suspend fun getActivityById(id: Long): ActivityEntity? {
         return dao.getAllActivitiesList().find { it.id == id }
     }
@@ -620,7 +639,7 @@ class TeamRepository(private val dao: TeamDao) {
         insertActivityWithLimit(
             ActivityEntity(
                 category = "CHAT",
-                title = "Zpráva od $senderName",
+                title = WebCheck.activityTitle(content) ?: "Zpráva od $senderName",
                 description = content.ifEmpty { "[Obrázek]" }.take(50),
                 authorId = senderId,
                 authorName = senderName,
@@ -669,7 +688,8 @@ class TeamRepository(private val dao: TeamDao) {
             readByJson = "[]"
         )
         dao.insertChatMessage(msg)
-        insertActivityWithLimit(ActivityEntity(category = "CHAT", title = "Zpráva od $senderName", description = content.ifEmpty { "[Obrázek]" }.take(50), authorId = senderName, authorName = senderName))
+        val webCheckTitle = WebCheck.activityTitle(content)
+        insertActivityWithLimit(ActivityEntity(category = "CHAT", title = webCheckTitle ?: "Zpráva od $senderName", description = content.ifEmpty { "[Obrázek]" }.take(50), authorId = senderName, authorName = senderName, timestamp = if (webCheckTitle != null) timestamp else System.currentTimeMillis()))
         return true
     }
 

@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.UserEntity
 
+private const val SECRET_UNLOCK_CODE = "0002"
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun ProfileSettingsDialog(
@@ -81,7 +83,8 @@ fun ProfileSettingsDialog(
     val isAdmin = user.id == "admin"
     val otherUsers = allUsers.filter { it.id != user.id && (it.id == "kamaradka" || it.id == "tata") }
     val isMichal = user.id == "tata" || user.defaultName.contains("Michal", true) || user.nickname.contains("Michal", true)
-    val isSecretChatUnlocked = !isMichal
+    // Secret chat je schovaný; ukáže se jen Tomovi/Adélce po zadání 0002 do pole PIN
+    val isSecretChatUnlocked = !isMichal && pinInput == SECRET_UNLOCK_CODE
 
     val avatarOptions = listOf("👑", "🌸", "🛠️", "🧑‍💼", "🚀", "⚡", "🌟", "🔥", "🎯", "🦊", "🦁", "☕")
     val bubbleColorOptions = listOf("#DC2626", "#2563EB", "#22C55E", "#A855F7", "#0EA5E9", "#F59E0B", "#111827", "#64748B")
@@ -95,7 +98,7 @@ fun ProfileSettingsDialog(
 
     fun saveAll() {
         if (nickname.isBlank()) return
-        val finalPin = if (pinInput.isNotBlank()) pinInput else user.pin
+        val finalPin = if (pinInput.isNotBlank() && pinInput != SECRET_UNLOCK_CODE) pinInput else user.pin
         val finalEmail = email
         onSave(nickname, selectedAvatar, selectedBorderColor, finalEmail, finalPin)
 
@@ -242,8 +245,8 @@ fun ProfileSettingsDialog(
 
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Barvy bublin všech lidí", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Defaultně vidíš aktuální barvy všech 3 osob. Můžeš je ručně změnit pro kohokoliv.", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                    Text("Moje barvy chatu", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Nastav si barvy bublin pro sebe i ostatní. Platí jen v tvém telefonu, ostatní je nevidí.", color = Color(0xFF94A3B8), fontSize = 12.sp)
 
                     allUsers.forEach { member ->
                         val selected = bubbleColorsByUser[member.id] ?: member.chatBubbleColorHex
@@ -314,10 +317,7 @@ fun ProfileSettingsDialog(
 
             if (isSecretChatUnlocked && onOpenSecretChat != null) {
                 Button(
-                    onClick = {
-                        onOpenSecretChat.invoke()
-                        onDismiss()
-                    },
+                    onClick = { onOpenSecretChat.invoke() },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEAB308)),
                     shape = RoundedCornerShape(12.dp)

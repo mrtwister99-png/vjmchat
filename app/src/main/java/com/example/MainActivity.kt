@@ -340,7 +340,7 @@ fun TeamAppContent(viewModel: MainViewModel, activity: MainActivity) {
                     onOpenSecretChat = {
                         navController.navigate("secret_chat")
                     },
-                    onDismiss = { navigateHome() }
+                    onDismiss = { if (!navController.popBackStack()) navigateHome() }
                 )
             }
         }

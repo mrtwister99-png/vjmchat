@@ -27,6 +27,8 @@ import com.example.data.remote.VjmCalendarDto
 import com.example.data.remote.VjmUserDto
 import com.example.data.remote.VjmSecretMessageDto
 import com.example.data.remote.WebSocketManager
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.example.notification.SystemNotificationHelper
 import com.example.R
 import retrofit2.Retrofit
@@ -236,17 +238,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                     } catch (_: Exception) {}
-                    // LIVE LIKE SYNC - obrysy +1/+2/+3 pro všechny 3 uživatele
+                    // LIVE LIKE SYNC - 1/3, 2/3, 3/3 pro všechny 3 uživatele
                     try {
-                        val remoteLikes = apiService.getActivityLikes()
-                        remoteLikes.forEach { if (repository.insertRemoteActivityLike(it.id, it.likedByIds)) hasWidgetChanges = true }
-                    } catch (_: Exception) {
-                        try {
-                            val remoteActivities = apiService.getActivities()
-                            repository.insertRemoteActivities(remoteActivities)
-                            hasWidgetChanges = true
-                        } catch (_: Exception) {}
-                    }
+                        if (repository.applyRemoteLikes(apiService.getLikes())) hasWidgetChanges = true
+                    } catch (_: Exception) {}
 
                     if (hasWidgetChanges) {
                         try { com.example.widget.VJMWidgetProvider.updateAllWidgets(getApplication()) } catch (_: Exception) {}
@@ -469,24 +464,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateProfile(nickname: String, avatarEmoji: String, borderHexColor: String, email: String, pin: String, bubbleColor: String?, bubbleShape: String?) {
         val userId = _activeUserId.value
         viewModelScope.launch {
+            userWriteMutex.withLock {
             repository.updateUserProfile(userId, nickname, avatarEmoji, borderHexColor, email, pin)
             if (bubbleColor != null || bubbleShape != null) {
                 val user = repository.getUserById(userId)
                 if (user != null) repository.updateUserFull(user.copy(chatBubbleColorHex = bubbleColor ?: user.chatBubbleColorHex, chatBubbleShape = bubbleShape ?: user.chatBubbleShape))
             }
+            }
             if (pin.isNotBlank()) { try { apiService.updateUserPin(VjmUserDto(id = userId, pin = pin, nickname = nickname)) } catch (_: Exception) {} }
         }
     }
 
+    private val userWriteMutex = Mutex()
+
     fun updateUserBubbleStyle(userId: String, bubbleColor: String, bubbleShape: String? = null) {
         viewModelScope.launch {
-            val user = repository.getUserById(userId) ?: return@launch
-            repository.updateUserFull(
-                user.copy(
-                    chatBubbleColorHex = bubbleColor,
-                    chatBubbleShape = bubbleShape ?: user.chatBubbleShape
+            userWriteMutex.withLock {
+                val user = repository.getUserById(userId) ?: return@withLock
+                repository.updateUserFull(
+                    user.copy(
+                        chatBubbleColorHex = bubbleColor,
+                        chatBubbleShape = bubbleShape ?: user.chatBubbleShape
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -500,7 +501,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val updated = repository.getActivityById(activity.id)
                 if (updated != null) {
-                    apiService.sendActivityLike(com.example.data.remote.VjmActivityLikeDto(id = updated.id, likedByIds = updated.likedByIds))
+                    val liked = updated.likedByIds.split(",").contains(userId)
+                    apiService.sendLike(com.example.data.remote.VjmLikeDto(key = repository.likeKey(updated), userId = userId, liked = liked))
                 }
             } catch (_: Exception) {}
         }

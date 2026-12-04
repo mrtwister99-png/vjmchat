@@ -38,6 +38,8 @@ data class VjmActivityDto(val id: Long = 0, val user: String, val text: String, 
 @JsonClass(generateAdapter = true)
 data class VjmActivityLikeDto(val id: Long, val likedByIds: String)
 @JsonClass(generateAdapter = true)
+data class VjmLikeDto(val key: String, val userId: String, val liked: Boolean)
+@JsonClass(generateAdapter = true)
 data class VjmTaskDto(val id: Long = 0, val type: String = "TASK", val title: String, val content: String = "", val colorHex: String = "#1E293B", val authorId: String = "", val authorName: String = "", val priority: String = "NONE", val isCompleted: Boolean = false, val createdAt: Long = System.currentTimeMillis())
 @JsonClass(generateAdapter = true)
 data class VjmIdeaDto(val id: Long = 0, val title: String, val description: String = "", val stage: String = "LIST", val authorId: String = "", val authorName: String = "", val priority: String = "NONE", val starsJson: String = "[]", val crownsJson: String = "[]", val potentialsJson: String = "{}", val createdAt: Long = System.currentTimeMillis())
@@ -71,6 +73,8 @@ interface ApiService {
     @POST("api/activities") suspend fun sendActivity(@Body act: VjmActivityDto): VjmActivityDto
     @POST("api/activities/like") suspend fun sendActivityLike(@Body dto: VjmActivityLikeDto): Map<String, Boolean>
     @GET("api/activities/likes") suspend fun getActivityLikes(): List<VjmActivityLikeDto>
+    @POST("api/likes") suspend fun sendLike(@Body like: VjmLikeDto): Map<String, Boolean>
+    @GET("api/likes") suspend fun getLikes(): Map<String, String>
     @GET("api/tasks") suspend fun getTasks(): List<VjmTaskDto>
     @POST("api/tasks") suspend fun sendTask(@Body task: VjmTaskDto): VjmTaskDto
     @POST("api/tasks/delete/{id}") suspend fun deleteTask(@Path("id") id: Long): Map<String, Boolean>

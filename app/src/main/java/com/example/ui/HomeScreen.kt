@@ -74,6 +74,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ActivityEntity
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import com.example.data.ChatMessageEntity
 import com.example.data.UserEntity
 import com.example.data.SoundManager
@@ -270,13 +272,13 @@ fun HomeScreen(
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155))
             ) {
                 Column(modifier = Modifier.padding(12.dp).fillMaxSize()) {
-                    Text("Poslední aktivity", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White, modifier = Modifier.padding(bottom = 12.dp))
+                    Text("Poslední aktivity", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White, modifier = Modifier.padding(bottom = 6.dp))
                     if (displayActivities.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Zatím žádné aktivity", color = Color(0xFF64748B), fontSize = 13.sp) }
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             items(displayActivities, key = { it.id }) { act ->
                                 if (act.id == newestAnimatedId) {
@@ -298,7 +300,7 @@ fun HomeScreen(
                                                     "CALENDAR" -> onNavigateToCalendar()
                                                 }
                                             },
-                                            onLongPress = {}
+                                            onLongPress = { activeUser?.let { viewModel.toggleActivityLike(act, it.id) } }
                                         )
                                     }
                                 } else {
@@ -314,7 +316,7 @@ fun HomeScreen(
                                                 "CALENDAR" -> onNavigateToCalendar()
                                             }
                                         },
-                                        onLongPress = {}
+                                        onLongPress = { activeUser?.let { viewModel.toggleActivityLike(act, it.id) } }
                                     )
                                 }
                             }
@@ -480,20 +482,11 @@ fun ActivityItemRow(
 
     val likedIds = activity.likedByIds.split(",").filter { it.isNotBlank() }
     val isLiked = activeUser != null && likedIds.contains(activeUser.id)
-    // OBLÍBENÉ BARVY - 1x světlá, 2x žlutá, 3x nejvíc žlutá
-    val favoriteColor = when (likedIds.size) {
-        1 -> Color(0xFFFEF3C7) // nejméně žlutá - světlá
-        2 -> Color(0xFFFBBF24) // žlutá
-        3 -> Color(0xFFEAB308) // nejvíce žlutá
-        else -> Color(0xFF334155)
-    }
-    val borderWidth = when (likedIds.size) {
-        1 -> 1.dp
-        2 -> 2.dp
-        3 -> 3.dp
-        else -> 1.dp
-    }
-    val borderCol = if (likedIds.isNotEmpty()) favoriteColor else Color(0xFF334155)
+    // Lajky: 1/3, 2/3, 3/3 žlutá výplň a čím dál silnější žlutý obrys
+    val likeCount = likedIds.size.coerceAtMost(3)
+    val likeYellow = Color(0xFFEAB308)
+    val borderWidth = if (likeCount == 0) 1.dp else (likeCount * 1.5f).dp
+    val borderCol = if (likeCount == 0) Color(0xFF334155) else likeYellow
 
     Card(
         modifier = Modifier
@@ -503,7 +496,16 @@ fun ActivityItemRow(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
         border = androidx.compose.foundation.BorderStroke(borderWidth, borderCol)
     ) {
-        Column(modifier = Modifier.padding(8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    if (likeCount > 0) {
+                        drawRect(likeYellow.copy(alpha = 0.35f), size = Size(size.width * likeCount / 3f, size.height))
+                    }
+                }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -540,47 +542,30 @@ fun ActivityItemRow(
                     text = activity.title,
                     fontWeight = FontWeight.SemiBold,
                     color = if (activity.isReadByActiveUser) Color(0xFF94A3B8) else Color.White,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     textDecoration = if (activity.isReadByActiveUser) TextDecoration.LineThrough else TextDecoration.None
                 )
                 if (activity.description.isNotBlank()) {
                     Text(
                         text = activity.description,
-                        color = Color(0xFF64748B),
-                        fontSize = 11.sp,
-                        maxLines = 1
+                        color = if (likeCount > 0) Color(0xFFE2E8F0) else Color(0xFF64748B),
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
             }
 
             Column(horizontalAlignment = Alignment.End) {
                 val realAuthorName = users.find { it.id == activity.authorId }?.nickname?.takeIf { it.lowercase() != "secret" } ?: activity.authorName.takeIf { it.lowercase() != "secret" } ?: "Tom"
-                Text(text = realAuthorName, color = Color(0xFF60A5FA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(text = formattedTime, color = Color(0xFF64748B), fontSize = 10.sp)
+                Text(text = realAuthorName, color = Color(0xFF60A5FA), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+                Text(text = formattedTime, color = if (likeCount > 0) Color(0xFFE2E8F0) else Color(0xFF64748B), fontSize = 9.sp, lineHeight = 11.sp)
             }
         }
-            // Druhý řádek pro liky - Líbí se : Tom, Adélka / Líbí se to všem
-            Row(modifier = Modifier.fillMaxWidth()) {
-            if (likedIds.isNotEmpty()) {
-                Spacer(modifier = Modifier.width(6.dp))
-                val text = if (likedIds.size >= 3) {
-                    "Toto se líbí všem"
-                } else {
-                    val names = likedIds.mapNotNull { id -> users.find { it.id == id }?.nickname }
-                    "Líbí se: ${names.joinToString(", ")}"
-                }
-                Text(
-                    text = text,
-                    color = favoriteColor,
-                    fontSize = 10.sp,
-                    fontWeight = if (likedIds.size >= 3) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(favoriteColor.copy(alpha = 0.15f))
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-            }
-            }
         }
     }
 }

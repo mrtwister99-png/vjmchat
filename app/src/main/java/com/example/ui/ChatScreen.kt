@@ -129,6 +129,15 @@ fun ChatScreen(
     var showMeetingDialog by remember { mutableStateOf(false) }
     var showNeedDialog by remember { mutableStateOf(false) }
     var selectedNeedCategory by remember { mutableStateOf("Předělat obrázek") }
+    var showWebCheckDialog by remember { mutableStateOf(false) }
+    var webCheckReplyFor by remember { mutableStateOf<Pair<com.example.data.WebCheck.Request, Boolean>?>(null) }
+    // Poslední odpověď každého kolegy ke každé žádosti o kontrolu webu
+    val webCheckAnswers = remember(chatMessages) {
+        chatMessages
+            .mapNotNull { m -> com.example.data.WebCheck.parseReply(m.content)?.let { WebCheckAnswer(m.senderName, it) } }
+            .groupBy { it.reply.requestId }
+            .mapValues { (_, list) -> list.associateBy { it.author }.values.toList() }
+    }
     
     val vjmPositiveTemplates = remember {
         listOf(
@@ -333,6 +342,8 @@ fun ChatScreen(
                         val isMe = msg.senderId == activeUser?.id || msg.senderName == activeUser?.nickname
                         val sender = users.find { it.id == msg.senderId } ?: users.find { it.nickname == msg.senderName }
                         ChatMessageBubble(
+                            webCheckAnswers = com.example.data.WebCheck.parseRequest(msg.content)?.let { webCheckAnswers[it.id] }.orEmpty(),
+                            onWebCheckAnswer = { request, ok -> webCheckReplyFor = request to ok },
                             message = msg,
                             isMe = isMe,
                             senderUser = sender,
@@ -521,6 +532,7 @@ fun ChatScreen(
             NeedRequestDialog(
                 category = selectedNeedCategory,
                 onDismiss = { showNeedDialog = false },
+                onWebCheck = { showNeedDialog = false; showWebCheckDialog = true },
                 onSubmit = { content, attachmentUri, attachmentName, attachmentMimeType, isImage, priority ->
                     scope.launch {
                         val sent = if (attachmentUri.isNullOrBlank()) {
@@ -541,6 +553,28 @@ fun ChatScreen(
                         }
                     }
                     showNeedDialog = false
+                }
+            )
+        }
+
+        if (showWebCheckDialog) {
+            WebCheckCreateDialog(
+                onDismiss = { showWebCheckDialog = false },
+                onConfirm = { name, url ->
+                    viewModel.sendChatMessage(com.example.data.WebCheck.buildRequest(System.currentTimeMillis(), name, url), priority = "MEDIUM")
+                    showWebCheckDialog = false
+                }
+            )
+        }
+
+        webCheckReplyFor?.let { (request, ok) ->
+            WebCheckReplyDialog(
+                request = request,
+                ok = ok,
+                onDismiss = { webCheckReplyFor = null },
+                onConfirm = { comment ->
+                    viewModel.sendChatMessage(com.example.data.WebCheck.buildReply(request, ok, comment), priority = if (ok) "NONE" else "MEDIUM")
+                    webCheckReplyFor = null
                 }
             )
         }
@@ -581,7 +615,9 @@ fun ChatMessageBubble(
     onReaction: (String) -> Unit,
     onDoubleTapPraise: () -> Unit,
     onDismissReactions: () -> Unit = {},
-    onDownloadAttachment: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> }
+    onDownloadAttachment: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> },
+    webCheckAnswers: List<WebCheckAnswer> = emptyList(),
+    onWebCheckAnswer: (com.example.data.WebCheck.Request, Boolean) -> Unit = { _, _ -> }
 ) {
     val reactionByUser = remember(message.reactionEmoji) {
         try {
@@ -760,8 +796,40 @@ fun ChatMessageBubble(
                             Spacer(modifier = Modifier.height(6.dp))
                         }
                         val displayText = message.content.takeIf { it.isNotBlank() && it != "[Obrázek]" && it != "[Foto]" }
-                        if (displayText != null) {
+                        val webCheck = com.example.data.WebCheck.parseRequest(message.content)
+                        if (webCheck != null) {
+                            WebCheckCard(
+                                request = webCheck,
+                                answers = webCheckAnswers,
+                                canAnswer = !isMe,
+                                onAnswer = { ok -> onWebCheckAnswer(webCheck, ok) }
+                            )
+                        } else if (displayText != null) {
                             Text(displayText, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp)
+                        }
+                        val shownReactions = listOf(
+                            R.drawable.like to reactionCount1,
+                            R.drawable.disslike to reactionCount2,
+                            R.drawable.fucker to reactionCount3,
+                            R.drawable.gj to praiseCount
+                        ).filter { it.second > 0 }
+                        if (shownReactions.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                shownReactions.forEach { (icon, count) ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF0F172A).copy(alpha = 0.7f))
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    ) {
+                                        Image(painter = painterResource(id = icon), contentDescription = null, modifier = Modifier.size(18.dp), contentScale = ContentScale.Fit)
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("$count", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1104,6 +1172,7 @@ fun UploadedFilesDialog(
 fun NeedRequestDialog(
     category: String,
     onDismiss: () -> Unit,
+    onWebCheck: () -> Unit = {},
     onSubmit: (content: String, attachmentUri: String?, attachmentName: String?, attachmentMimeType: String?, isImage: Boolean, priority: String) -> Unit
 ) {
     val context = LocalContext.current
@@ -1163,6 +1232,9 @@ fun NeedRequestDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ActionButton("🖼 Fotka", Color(0xFF1D4ED8), onClick = { attachmentMode = "IMAGE" })
                         ActionButton("📎 Soubor", Color(0xFF334155), onClick = { attachmentMode = "FILE" })
+                    }
+                    if (category == "Potřebuji") {
+                        ActionButton("🌐 Kontrola webu", Color(0xFF0E7490), onClick = onWebCheck)
                     }
                     TextButton(onClick = onDismiss) { Text("Zrušit", color = Color(0xFF94A3B8)) }
                 } else {

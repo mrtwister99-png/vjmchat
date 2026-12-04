@@ -19,6 +19,8 @@ data class VjmActivity(val id: Long = 0, val user: String, val text: String, val
 @Serializable
 data class VjmActivityLike(val id: Long, val likedByIds: String)
 @Serializable
+data class VjmLike(val key: String, val userId: String, val liked: Boolean)
+@Serializable
 data class VjmMessage(
     val id: Long = 0,
     val sender: String,
@@ -67,7 +69,8 @@ data class ServerState(
     val calendarComments: List<VjmCalendarComment> = emptyList(),
     val taskComments: List<VjmTaskComment> = emptyList(),
     val projectComments: List<VjmProjectComment> = emptyList(),
-    val users: List<VjmUser> = defaultUsers()
+    val users: List<VjmUser> = defaultUsers(),
+    val likes: Map<String, String> = emptyMap()
 )
 
 private val json = Json {
@@ -95,6 +98,7 @@ private val projectComments = Collections.synchronizedList(initialState.projectC
 private val users = Collections.synchronizedList(
     mergeUsersWithDefaults(initialState.users).toMutableList()
 )
+private val likes = java.util.concurrent.ConcurrentHashMap(initialState.likes)
 private val wsSessions = Collections.synchronizedSet(mutableSetOf<DefaultWebSocketServerSession>())
 
 private fun defaultUsers(): List<VjmUser> = listOf(
@@ -138,7 +142,8 @@ private fun persistServerState() {
         calendarComments = synchronized(calendarComments) { calendarComments.toList() },
         taskComments = synchronized(taskComments) { taskComments.toList() },
         projectComments = synchronized(projectComments) { projectComments.toList() },
-        users = synchronized(users) { users.toList() }
+        users = synchronized(users) { users.toList() },
+        likes = likes.toMap()
     )
     stateFile.writeText(json.encodeToString(ServerState.serializer(), snapshot))
 }
@@ -164,6 +169,18 @@ fun Application.configureRouting() {
             val idx = activities.indexOfFirst { it.id == req.id }
             if (idx == -1) { call.respond(mapOf("ok" to false)); return@post }
             activities[idx] = activities[idx].copy(likedByIds = req.likedByIds)
+            persistServerState()
+            call.respond(mapOf("ok" to true))
+        }
+        // Lajky podle klíče aktivity; prázdný řetězec = nikdo (aby se rozšířilo i odlajkování)
+        get("/api/likes") { call.respond(likes.toMap()) }
+        post("/api/likes") {
+            val req = call.receive<VjmLike>()
+            likes.compute(req.key) { _, old ->
+                val ids = old.orEmpty().split(",").filter { it.isNotBlank() }.toMutableSet()
+                if (req.liked) ids.add(req.userId) else ids.remove(req.userId)
+                ids.joinToString(",")
+            }
             persistServerState()
             call.respond(mapOf("ok" to true))
         }
